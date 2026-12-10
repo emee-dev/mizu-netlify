@@ -1,0 +1,21 @@
+{
+  "name": "@trythis/mizu",
+  "version": "0.0.1",
+  "description": "",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "packageManager": "pnpm@10.20.0",
+  "devDependencies": {
+    "tsdown": "^0.23.9"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.0",
+    "commander": "^15.1.0",
+    "jiti": "^2.7.0",
+    "zod": "^4.6.7"
+  }
+}
