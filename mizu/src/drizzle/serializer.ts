@@ -9,13 +9,11 @@ const builders = {
 } as const;
 
 export function serializeSchema(schema: MizuPluginDBSchema): string {
-	const imports = new Set(["pgTable", "text"]); // text is used by `id`
+	const imports = new Set(["pgTable", "text"]);
 	const tables: string[] = [];
 
 	for (const [model, table] of Object.entries(schema)) {
-		const cols = [
-			`  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),`,
-		];
+		const cols = [];
 
 		for (const [name, f] of Object.entries(table.fields)) {
 			const builder = builders[f.type];

@@ -1,21 +1,34 @@
-import { defineConfig } from 'vite'
-import { devtools } from '@tanstack/devtools-vite'
+import { defineConfig, type PluginOption } from "vite";
+import { devtools } from "@tanstack/devtools-vite";
+import netlify from "@netlify/vite-plugin-tanstack-start";
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 
-import { tanstackStart } from '@tanstack/react-start/plugin/vite'
+import viteReact from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
+import { nitro } from "nitro/vite";
 
-import viteReact from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
-import { nitro } from 'nitro/vite'
+const config = defineConfig(({ mode }) => {
+	const isDev = mode === "development" || mode === "dev";
 
-const config = defineConfig({
-  resolve: { tsconfigPaths: true },
-  plugins: [
-    devtools(),
-    nitro({ rollupConfig: { external: [/^@sentry\//] } }),
-    tailwindcss(),
-    tanstackStart(),
-    viteReact(),
-  ],
-})
+	const plugins: PluginOption[] = [
+		devtools(),
+		nitro({ rollupConfig: { external: [/^@sentry\//] } }),
+		tailwindcss(),
+		tanstackStart(),
+		viteReact(),
+	];
 
-export default config
+	if (!isDev) {
+		plugins.push(netlify());
+	}
+
+	return {
+		resolve: { tsconfigPaths: true },
+		plugins,
+		worker: {
+			format: "es",
+		},
+	};
+});
+
+export default config;

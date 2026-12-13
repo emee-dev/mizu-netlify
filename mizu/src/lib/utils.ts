@@ -1,6 +1,12 @@
 import { Adapter } from "../drizzle/adapter";
 import { MizuPluginDBSchema } from "../drizzle/types";
-import { hashPlan } from "./hash";
+import {
+	MizuCustomer,
+	MizuPlan,
+	MizuSchema,
+	MizuSubscription,
+} from "../schema";
+import { Endpoints, GenericEndpoint } from "./endpoint";
 
 export type Limit = number | "unlimited";
 export type FeatureKind = "boolean" | "metered";
@@ -20,12 +26,11 @@ export interface Entitlement<
 }
 
 export type AnyEntitlement =
-	| Entitlement<string, "boolean">
-	| Entitlement<string, "metered">;
+	Entitlement<string, "boolean"> | Entitlement<string, "metered">;
 
 export interface FeatureDef<Id extends string, K extends FeatureKind> {
 	readonly id: Id;
-	readonly name: string;
+	name: string;
 	readonly type: K;
 }
 
@@ -76,59 +81,132 @@ export type FeatureIds<T> = T extends Plan<any, infer TFeatures>[]
 
 export type PlanId<P extends Plan[]> = P[number]["id"];
 
-type CheckOutArgs = { previousSub: any; sub: any; customer: any };
+type CheckOutArgs = {
+	customer: MizuCustomer;
+	previousPlan?: MizuPlan;
+	plan: MizuPlan;
+	previousSub?: MizuSubscription;
+	sub: MizuSubscription;
+};
+
+export type Handle =
+	| "setActiveOnInitialCheckOut"
+	| "setCancelledOnInitialCheckOut"
+	| "acknowledgeRecurringCharge";
+
+export type WebhookCallback = {
+	handle: Handle;
+	data?: {
+		customerId?: string;
+		reference?: string;
+	};
+};
+
+export type InitCheckOutResult = { checkout_url?: string | null | undefined };
 
 export type MizuPluginMethods = {
-	checkOut: {
-		/** Initial checkout for a freemium plan */
-		onFree(args: CheckOutArgs): any;
-		/** Initial checkout for a paid plan */
-		onPaid(args: CheckOutArgs): any;
-		/** free -> paid */
-		onUpGrade(args: CheckOutArgs): any;
-		/** paid -> free */
-		onDownGrade(args: CheckOutArgs): any;
-	};
-	sync?: {
-		createPlans(): any;
-		deletePlans(): any;
-	};
+	/** Initial checkout for a freemium plan */
+	onFree?: (
+		args: CheckOutArgs,
+	) => void | Promise<void> | Promise<InitCheckOutResult>;
+	/** Handle the initial checkout request for a paid plan returning the payment url */
+	onPaid(args: CheckOutArgs): Promise<InitCheckOutResult>;
+	/** free -> paid */
+	onUpGrade(args: CheckOutArgs): Promise<InitCheckOutResult>;
+	/** paid -> free */
+	onDownGrade(args: CheckOutArgs): Promise<InitCheckOutResult>;
+
+	// Sync plans
+	createPlans?(args: MizuPlan[]): void | Promise<void>;
+	deletePlans?(args: MizuPlan[]): void | Promise<void>;
+
+	// Webhook
+	onWebhook(
+		args: Record<string, unknown>,
+	): Promise<WebhookCallback | undefined>;
 };
 
-export type MizuPlugin<Id extends string = string> = {
+export type MizuPlugin<
+	Id extends string = string,
+	TEndpoints extends Endpoints = Endpoints,
+> = {
 	id: Id;
 	schema?: MizuPluginDBSchema;
-	merge(db: Adapter<any>): MizuPluginMethods;
+	init(db: Adapter<any>): MizuPluginMethods | undefined;
+	routes?: TEndpoints;
+	route?: GenericEndpoint | null;
 };
 
-export function definePlugin<const Id extends string>(def: {
+export function definePlugin<
+	const Id extends string,
+	TEndpoints extends Endpoints,
+	TSchema extends MizuPluginDBSchema = MizuSchema,
+	TAdapter extends Adapter<any> = Adapter<TSchema>,
+>(def: {
 	id: Id;
-	schema?: MizuPluginDBSchema;
-	methods(db: Adapter<any>): MizuPluginMethods;
-}): MizuPlugin<Id> {
+	schema?: TSchema;
+	methods?: (db: TAdapter) => MizuPluginMethods;
+	routes?: TEndpoints;
+	route?: GenericEndpoint;
+}): MizuPlugin<Id, TEndpoints> {
 	return {
 		id: def.id,
-		schema: def.schema ?? {},
-		merge: (db) =>
-			def.methods(def.schema ? db.merge(def?.schema || {}) : db),
+		schema: def?.schema ?? {},
+		init: (db: TAdapter) =>
+			def?.methods?.(
+				(def?.schema
+					? db.merge(def?.schema || {})
+					: db) as TAdapter,
+			),
+		routes: (def?.routes ?? {}) as TEndpoints,
+		route: def?.route ?? null,
 	};
 }
 
 export type PluginId<T> = T extends MizuPlugin[] ? T[number]["id"] : never;
 
-type PluginRegistry<P extends readonly MizuPlugin[]> = {
-	[K in P[number] as K["id"]]: MizuPluginMethods;
-};
+export type PluginRegistry = Record<string, MizuPluginMethods>;
+
+export type PluginRouteRegistry = Record<string, GenericEndpoint>;
 
 export function createPlugins<const P extends readonly MizuPlugin[]>(
 	adapter: Adapter<any>,
 	plugins?: P,
 ) {
 	const out: Record<string, MizuPluginMethods> = {};
-	if (!plugins) return out;
+	if (!plugins) return {};
+	let _routes: PluginRouteRegistry = {};
 
 	for (const item of plugins) {
-		out[item.id] = item.merge(adapter); // each plugin merges its own schema
+		if (item.route) {
+			_routes[item.id] = item.route;
+		} else if (item.routes) {
+			for (const [routeId, endpoint] of Object.entries(
+				item.routes,
+			)) {
+				const path = `/${item.id}/${routeId}`;
+				// console.log("Path: ", path, "Route: ", endpoint.path);
+				_routes[path] = { ...endpoint, path: path };
+			}
+		}
+
+		const methods = item.init(adapter);
+
+		if (!methods) continue;
+
+		out[item.id] = methods;
 	}
-	return out as PluginRegistry<P>;
+
+	return {
+		pluginMethods: out as PluginRegistry,
+		pluginRoutes: _routes,
+	};
+}
+
+export function isFree(plan: Plan) {
+	return !plan?.price || plan?.price?.amount === 0;
+}
+
+export function isPaid(plan: Plan) {
+	return !isFree(plan);
 }

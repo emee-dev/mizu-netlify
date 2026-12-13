@@ -40,7 +40,7 @@ type PgDb = {
 };
 
 type Options<M extends MizuPluginDBSchema> = {
-	schema: { [K in keyof M]: PgTable }; 
+	schema: { [K in keyof M]: PgTable };
 	mizuSchema: M;
 };
 
@@ -49,11 +49,17 @@ export class Adapter<M extends MizuPluginDBSchema> {
 		private db: PgDb,
 		private opts: Options<M>,
 	) {
-		for (const model of Object.keys(opts.mizuSchema)) {
-			if (!opts.schema[model])
-				throw new Error(
-					`Drizzle schema is missing table "${model}"`,
-				);
+		const isReady = !["generate", "push"].includes(
+			process?.env?.MIZU_STATE ?? "",
+		);
+
+		if (isReady) {
+			for (const model of Object.keys(opts.mizuSchema)) {
+				if (!opts.schema[model])
+					throw new Error(
+						`Drizzle schema is missing table "${model}"`,
+					);
+			}
 		}
 	}
 
@@ -112,7 +118,6 @@ export class Adapter<M extends MizuPluginDBSchema> {
 		return this.read(args.model, rows[0]);
 	}
 
-	/** Updates every matching row, returns the first updated row (null if none matched). */
 	async update<K extends keyof M & string>(args: {
 		model: K;
 		where: Where<M[K]>;
@@ -127,7 +132,6 @@ export class Adapter<M extends MizuPluginDBSchema> {
 		return rows[0] ? this.read(args.model, rows[0]) : null;
 	}
 
-	/** Deletes every matching row. */
 	async delete<K extends keyof M & string>(args: {
 		model: K;
 		where: Where<M[K]>;

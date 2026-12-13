@@ -89,6 +89,8 @@ export const generateCommand = new Command("generate")
 			);
 		}
 
+		process.env.MIZU_STATE = "generate";
+
 		const loaded = await loadMizuConfig({
 			cwd,
 			configPath: configPath!,
@@ -164,6 +166,8 @@ export const generateCommand = new Command("generate")
 		p.note(summary, "Summary");
 
 		p.outro(`Done · ${duration}ms`);
+
+		process.exit();
 	});
 
 function mergeSchemas(mizu: Mizu): Result<MizuPluginDBSchema> {
