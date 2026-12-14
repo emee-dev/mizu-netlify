@@ -11,6 +11,8 @@ dist-ssr
 .vinxi
 __unconfig*
 todos.json
-temp
+
 # Local Netlify folder
 .netlify
+.rest
+temp

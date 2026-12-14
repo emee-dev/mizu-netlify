@@ -21,11 +21,10 @@ export function getDrizzleConfig(): Config {
 
 	return {
 		...config,
-		out: "./drizzle",
 		dbCredentials: {
 			url: DATABASE_URL,
 		},
 	};
 }
 
-export default defineConfig(getDrizzleConfig()!);
+export default defineConfig(getDrizzleConfig());

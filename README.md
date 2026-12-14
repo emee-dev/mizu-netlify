@@ -62,7 +62,6 @@ const pro = plan({
 });
 
 export const mizu = createMizu({
-  providers,
   database: createDrizzleAdapter(db, { schema }),
   plans: [free, pro],
   plugins: [stripe()]
