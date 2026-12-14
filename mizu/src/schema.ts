@@ -1,7 +1,7 @@
 import { Adapter } from "./drizzle/adapter";
 import { jsonSerde } from "./drizzle/serde";
 import { Insert, MizuPluginDBSchema, Row } from "./drizzle/types";
-import { Entitlement, Plan } from "./lib/utils";
+import { Entitlement, Plan } from "./lib/plans";
 
 export type BooleanFeature = Entitlement<string, "boolean">;
 export type MeteredFeature = Entitlement<string, "metered">;
@@ -19,7 +19,7 @@ export type NewMeteredFeature = {
 export type AnyEntitlement = NewBoolFeature | NewMeteredFeature;
 
 export const baseSchema = {
-	customers: {
+	mizu_customers: {
 		fields: {
 			internalId: {
 				type: "string",
@@ -28,9 +28,10 @@ export const baseSchema = {
 			},
 			name: { type: "string", required: true },
 			email: { type: "string", required: true },
+			externalId: { type: "string", required: false },
 		},
 	},
-	plans: {
+	mizu_plans: {
 		fields: {
 			internalId: {
 				type: "string",
@@ -56,8 +57,7 @@ export const baseSchema = {
 			hash: { type: "string", required: true, unique: true },
 		},
 	},
-
-	entitlements: {
+	mizu_entitlements: {
 		fields: {
 			internalId: {
 				type: "string",
@@ -79,7 +79,7 @@ export const baseSchema = {
 			},
 		},
 	},
-	subscriptions: {
+	mizu_subscriptions: {
 		fields: {
 			internalId: {
 				type: "string",
@@ -88,7 +88,7 @@ export const baseSchema = {
 			},
 			planInternalId: { type: "string", required: true },
 			planId: { type: "string", required: true },
-			customerId: { type: "string", required: true, unique: true },
+			customerId: { type: "string", required: true, unique: false },
 			reference: { type: "string", required: true, unique: true },
 			status: { type: "string", required: true },
 			periodStart: { type: "string", required: true },
@@ -100,12 +100,12 @@ export const baseSchema = {
 export type MizuSchema = typeof baseSchema;
 export type Database = Adapter<MizuSchema>;
 
-export type MizuPlan = Row<MizuSchema["plans"]>;
-export type MizuCustomer = Row<MizuSchema["customers"]>;
-export type MizuSubscription = Row<MizuSchema["subscriptions"]>;
+export type MizuPlan = Row<MizuSchema["mizu_plans"]>;
+export type MizuCustomer = Row<MizuSchema["mizu_customers"]>;
+export type MizuSubscription = Row<MizuSchema["mizu_subscriptions"]>;
 
-export type NewSubscription = Insert<MizuSchema["subscriptions"]>;
-export type NewCustomer = Insert<MizuSchema["customers"]>;
+export type NewSubscription = Insert<MizuSchema["mizu_subscriptions"]>;
+export type NewCustomer = Insert<MizuSchema["mizu_customers"]>;
 
 export function fromAnyFeatureToEntitlements(
 	data: AnyFeature[],

@@ -7,6 +7,7 @@ export const stripeClient = () => {
 		version: "0.0.1",
 		pathMethods: {
 			"/stripe/poll": "GET",
+			"/stripe/get-checkout": "POST",
 			"/stripe/create-checkout": "POST",
 			"/stripe/cancel-checkout": "POST",
 		},

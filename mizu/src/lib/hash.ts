@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { AnyEntitlement, Plan } from "./utils";
+import { AnyEntitlement, Plan } from "./plans";
 
 function canonicalEntitlement(e: AnyEntitlement): string {
 	return JSON.stringify([e.id, e.type, e.limit]);

@@ -5,9 +5,9 @@ import {
 } from "@tanstack/react-router";
 import { TanStackDevtools } from "@tanstack/react-devtools";
 import appCss from "../styles.css?url";
-
 import type { QueryClient } from "@tanstack/react-query";
-import { PollingProvider } from "#/components/provider";
+import { AuthProvider } from "#/hooks/use-auth";
+import { TooltipProvider } from "#/components/ui/tooltip";
 
 interface MyRouterContext {
 	queryClient: QueryClient;
@@ -51,14 +51,16 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 				<HeadContent />
 			</head>
 			<body className="font-sans antialiased [overflow-wrap:anywhere] selection:bg-[rgba(79,184,178,0.24)]">
-				<PollingProvider>
-					{children}
-					<TanStackDevtools
-						config={{
-							position: "bottom-right",
-						}}
-					/>
-				</PollingProvider>
+				<AuthProvider>
+					<TooltipProvider>
+						{children}
+						<TanStackDevtools
+							config={{
+								position: "bottom-right",
+							}}
+						/>
+					</TooltipProvider>
+				</AuthProvider>
 				<Scripts />
 			</body>
 		</html>

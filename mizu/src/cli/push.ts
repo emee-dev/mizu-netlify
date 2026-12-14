@@ -2,10 +2,11 @@ import * as p from "@clack/prompts";
 import { Command } from "commander";
 import path from "node:path";
 import { z } from "zod";
-import { findMizuConfig, loadMizuConfig } from "../lib/loader";
-import { Database, Hashed, MizuPlan, toMizuPlans } from "../schema";
-import { Plan, Result } from "../lib/utils";
 import { hashPlan } from "../lib/hash";
+import { findMizuConfig, loadMizuConfig } from "../lib/loader";
+import { Plan } from "../lib/plans";
+import { Result } from "../lib/utils";
+import { Database, Hashed, MizuPlan, toMizuPlans } from "../schema";
 
 const PushOptionsSchema = z.object({
 	preview: z.boolean().optional().default(false),
@@ -178,7 +179,9 @@ export const pushCommand = new Command("push")
 					productIds,
 				});
 
-				for (const [id, plugin] of Object.entries(pluginsRegistry)) {
+				for (const [id, plugin] of Object.entries(
+					pluginsRegistry,
+				)) {
 					try {
 						await plugin.createPlans?.(syncPlans);
 					} catch (error) {
@@ -211,6 +214,10 @@ export const pushCommand = new Command("push")
 				`Changes · ${result.created} created · ${result.updated} updated · ${result.skipped} unchanged`,
 			);
 
+			if (failedPlugins.length === 0) {
+				p.log.info(`Billing providers synced.`);
+			}
+
 			p.outro(`Done · ${elapsed}ms`);
 
 			process.exit();
@@ -241,7 +248,7 @@ async function loadPlansSortedByVersion(args: {
 	const results = await Promise.all(
 		args.productIds.map(async (id) => {
 			const [plan] = await args.db.findMany({
-				model: "plans",
+				model: "mizu_plans",
 				where: {
 					id,
 				},
@@ -378,7 +385,7 @@ async function create(args: {
 
 	await Promise.all(
 		args.hashedPlans.map(async (item) => {
-			await args.db.create({ model: "plans", data: item });
+			await args.db.create({ model: "mizu_plans", data: item });
 
 			result.actions.push({
 				type: "created",
@@ -417,7 +424,10 @@ async function diff(args: {
 
 		// Plans has never been created initially.
 		if (!dbPlan) {
-			await args.db.create({ model: "plans", data: hashedPlan });
+			await args.db.create({
+				model: "mizu_plans",
+				data: hashedPlan,
+			});
 
 			result.actions.push({
 				type: "created",
@@ -442,7 +452,7 @@ async function diff(args: {
 				version,
 			};
 
-			await args.db.create({ model: "plans", data: newPlan });
+			await args.db.create({ model: "mizu_plans", data: newPlan });
 
 			result.actions.push({
 				type: "updated",
@@ -480,10 +490,10 @@ async function diff(args: {
 }
 
 const REQUIRED_MODELS = [
-	"customers",
-	"entitlements",
-	"plans",
-	"subscriptions",
+	"mizu_customers",
+	"mizu_entitlements",
+	"mizu_plans",
+	"mizu_subscriptions",
 ] as const;
 
 function pickRandom<T>(items: readonly T[], count: number): T[] {

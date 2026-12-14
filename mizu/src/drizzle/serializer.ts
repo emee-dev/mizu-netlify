@@ -34,6 +34,7 @@ export function serializeSchema(schema: MizuPluginDBSchema): string {
 		});
 
 		tables.push(
+			// TODO also snake_case the model identifier
 			`export const ${model} = pgTable("${snakeCase(model)}", {\n${cols.join("\n")}\n}` +
 				(idx.length ? `, (t) => [\n${idx.join("\n")}\n]` : "") +
 				`);`,

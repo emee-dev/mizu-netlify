@@ -1,13 +1,31 @@
-import { config } from 'dotenv'
-import { defineConfig } from 'drizzle-kit'
+import "dotenv/config";
+import { defineConfig, type Config } from "drizzle-kit";
+import { DATABASE_URL, isLocal } from "./src/lib/utils";
 
-config({ path: ['.env.local', '.env'] })
+export function getDrizzleConfig(): Config {
+	const config: Config = {
+		dialect: "postgresql",
+		schema: "./src/db/schema.ts",
+		out: "netlify/database/migrations",
+	};
 
-export default defineConfig({
-  out: './drizzle',
-  schema: './src/db/schema.ts',
-  dialect: 'postgresql',
-  dbCredentials: {
-    url: process.env.DATABASE_URL!,
-  },
-})
+	if (!isLocal) {
+		return config;
+	}
+
+	if (!DATABASE_URL) {
+		throw new Error(
+			"Environment variable [DATABASE_URL] is not defined.",
+		);
+	}
+
+	return {
+		...config,
+		out: "./drizzle",
+		dbCredentials: {
+			url: DATABASE_URL,
+		},
+	};
+}
+
+export default defineConfig(getDrizzleConfig()!);

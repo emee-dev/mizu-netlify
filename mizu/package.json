@@ -1,6 +1,6 @@
 {
   "name": "@trythis/mizu",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -26,8 +26,8 @@
       "default": "./dist/drizzle/index.js"
     },
     "./lib": {
-      "types": "./dist/lib/utils.d.ts",
-      "default": "./dist/lib/utils.js"
+      "types": "./dist/lib/plans.d.ts",
+      "default": "./dist/lib/plans.js"
     },
     "./stripe/client": {
       "types": "./dist/plugins/stripe/client.d.ts",

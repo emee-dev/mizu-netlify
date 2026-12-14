@@ -18,13 +18,19 @@ const checkoutData = z.object({
 });
 
 const PaidSchema = z.object({
-	type: z.literal("checkout-paid"),
-	data: checkoutData,
+	// type: z.literal("checkout-paid"),
+	// data: checkoutData,
+	customerId: z.string(),
+	amount: z.number(),
+	sessionId: z.string(),
 });
 
 const CancelledSchema = z.object({
-	type: z.literal("checkout-cancelled"),
-	data: checkoutData,
+	// type: z.literal("checkout-cancelled"),
+	// data: checkoutData,
+	customerId: z.string(),
+	amount: z.number(),
+	sessionId: z.string(),
 });
 
 export const EventsSchema = z.object({
@@ -41,8 +47,6 @@ export const EventsSchema = z.object({
 });
 
 export type EventParams = z.infer<typeof EventsSchema>;
-
-/* ---------- dates ---------- */
 
 function toUnit(interval: string) {
 	const unit = `${interval.replace(/s$/, "")}s`; // "month" -> "months"
@@ -78,7 +82,7 @@ async function createTask(
 	now: Date,
 ) {
 	return db.create({
-		model: "stripeTasks",
+		model: "stripe_tasks",
 		data: {
 			subscriptionId: session.internalId,
 			interval: session.interval ?? "",
@@ -94,7 +98,7 @@ async function createTask(
 
 async function stopTask(db: DB, taskId: string) {
 	await db.update({
-		model: "stripeTasks",
+		model: "stripe_tasks",
 		where: { internalId: taskId },
 		update: { status: "cancelled", cancelledAt: new Date() },
 	});
@@ -105,7 +109,7 @@ async function stopTask(db: DB, taskId: string) {
 async function runTask(db: DB, task: any, webhookURL: string) {
 	// only update if nobody else claimed or cancelled it in the meantime
 	const claimed = await db.update({
-		model: "stripeTasks",
+		model: "stripe_tasks",
 		where: { internalId: task.internalId, status: task.status },
 		update: { status: "processing", lockedAt: new Date() },
 	});
@@ -113,14 +117,14 @@ async function runTask(db: DB, task: any, webhookURL: string) {
 
 	const release = (update: Record<string, unknown>) =>
 		db.update({
-			model: "stripeTasks",
+			model: "stripe_tasks",
 			where: { internalId: task.internalId, status: "processing" },
 			update: { lockedAt: null, ...update },
 		});
 
 	try {
 		const session = await db.findOne({
-			model: "stripeSessions",
+			model: "stripe_sessions",
 			where: { internalId: task.subscriptionId },
 		});
 		const now = new Date();
@@ -133,7 +137,7 @@ async function runTask(db: DB, task: any, webhookURL: string) {
 		if (!session || dueCancel || inactive) {
 			if (session && dueCancel) {
 				await db.update({
-					model: "stripeSessions",
+					model: "stripe_sessions",
 					where: { internalId: session.internalId },
 					update: { status: "cancelled" },
 				});
@@ -170,7 +174,7 @@ async function runTask(db: DB, task: any, webhookURL: string) {
 			while (addIntervals(anchor, task.interval, cycle + 1) <= now);
 
 			await db.update({
-				model: "stripeSessions",
+				model: "stripe_sessions",
 				where: { internalId: session.internalId },
 				update: {
 					periodStart: addIntervals(
@@ -210,7 +214,7 @@ async function cancelPending(
 	webhookURL: string,
 ) {
 	const session = await db.update({
-		model: "stripeSessions",
+		model: "stripe_sessions",
 		where: { internalId: sessionId, status: "pending" },
 		update: { status: "cancelled", ...(customerId && { customerId }) },
 	});
@@ -229,19 +233,19 @@ async function cancelPending(
 // Silently stop everything under a reference (Mizu already knows it is changing plans)
 async function cancelByReference(db: DB, reference: string) {
 	const sessions = await db.findMany({
-		model: "stripeSessions",
+		model: "stripe_sessions",
 		where: { reference },
 	});
 
 	for (const session of sessions) {
 		await db.update({
-			model: "stripeSessions",
+			model: "stripe_sessions",
 			where: { internalId: session.internalId },
 			update: { status: "cancelled" },
 		});
 
 		const tasks = await db.findMany({
-			model: "stripeTasks",
+			model: "stripe_tasks",
 			where: { subscriptionId: session.internalId },
 		});
 
@@ -257,28 +261,38 @@ function createCheckout(webhookURL: string) {
 		{ method: "POST", input: PaidSchema, schema },
 		async (ctx) => {
 			const db = ctx.context.adapter;
-			const { sessionId, customerId } = ctx.body.data;
+			// const { sessionId, customerId } = ctx.body.data;
+			const { sessionId, customerId } = ctx.body;
+
+			if (!sessionId.length || !customerId?.length) {
+				return {
+					ok: false,
+					error: "Provide required params customerId or sessionId",
+				};
+			}
 
 			const existing = await db.findOne({
-				model: "stripeSessions",
+				model: "stripe_sessions",
 				where: { internalId: sessionId, status: "pending" },
 			});
-			if (!existing)
+
+			if (!existing) {
 				return { ok: false, error: "No pending session" };
+			}
 
 			const product = await db.findOne({
-				model: "stripeProducts",
+				model: "stripe_products",
 				where: { internalId: existing.stripeProductInternalId },
 			});
+
 			if (!product)
 				throw new Error(
 					"Stripe sessions requires a valid product.",
 				);
 
 			const now = new Date();
-			// "pending" in the where clause stops a double click activating twice
 			const session = await db.update({
-				model: "stripeSessions",
+				model: "stripe_sessions",
 				where: { internalId: sessionId, status: "pending" },
 				update: {
 					status: "active",
@@ -293,8 +307,10 @@ function createCheckout(webhookURL: string) {
 						: null,
 				},
 			});
-			if (!session)
+
+			if (!session) {
 				return { ok: false, error: "Already processed" };
+			}
 
 			const task = await createTask(
 				db,
@@ -313,7 +329,16 @@ function cancelCheckout(webhookURL: string) {
 		"/stripe/cancel-checkout",
 		{ method: "POST", input: CancelledSchema, schema },
 		async (ctx) => {
-			const { sessionId, customerId } = ctx.body.data;
+			// const { sessionId, customerId } = ctx.body.data;
+			const { sessionId, customerId } = ctx.body;
+
+			if (!sessionId.length || !customerId?.length) {
+				return {
+					ok: false,
+					error: "Provide required params customerId or sessionId",
+				};
+			}
+
 			const ok = await cancelPending(
 				ctx.context.adapter,
 				sessionId,
@@ -321,6 +346,43 @@ function cancelCheckout(webhookURL: string) {
 				webhookURL,
 			);
 			return { ok };
+		},
+	);
+}
+
+function getCheckout() {
+	return createMizuEndpoint(
+		"/stripe/get-checkout",
+		{
+			method: "POST",
+			input: z.object({ sessionId: z.string() }),
+			schema,
+		},
+		async (ctx) => {
+			const { sessionId } = ctx.body;
+			const db = ctx.context.adapter;
+
+			if (!sessionId) {
+				return { plan: null };
+			}
+
+			const session = await db.findOne({
+				model: "stripe_sessions",
+				where: { internalId: sessionId },
+			});
+
+			if (!session || session?.status !== "pending") {
+				return { plan: null };
+			}
+
+			const plan = await db.findOne({
+				model: "stripe_products",
+				where: {
+					internalId: session?.stripeProductInternalId,
+				},
+			});
+
+			return { plan };
 		},
 	);
 }
@@ -334,7 +396,7 @@ function poll(webhookURL: string) {
 			const now = Date.now();
 
 			const abandoned = await db.findMany({
-				model: "stripeSessions",
+				model: "stripe_sessions",
 				limit: MAX_BATCH,
 				where: {
 					status: "pending",
@@ -352,7 +414,7 @@ function poll(webhookURL: string) {
 				);
 
 			const stuck = await db.findMany({
-				model: "stripeTasks",
+				model: "stripe_tasks",
 				limit: MAX_BATCH,
 				where: {
 					status: "processing",
@@ -362,7 +424,7 @@ function poll(webhookURL: string) {
 				},
 			});
 			const due = await db.findMany({
-				model: "stripeTasks",
+				model: "stripe_tasks",
 				limit: MAX_BATCH,
 				where: {
 					status: "scheduled",
@@ -376,6 +438,7 @@ function poll(webhookURL: string) {
 				cancelled: 0,
 				skipped: 0,
 			};
+
 			// one at a time, on purpose
 			for (const task of [...stuck, ...due]) {
 				results[await runTask(db, task, webhookURL)]++;
@@ -385,9 +448,28 @@ function poll(webhookURL: string) {
 	);
 }
 
+function stripeHealth(urls: { baseUrl: string; webhookURL: string }) {
+	return createMizuEndpoint(
+		"/stripe/health",
+		{ method: "GET", schema },
+		async (ctx) => {
+			const db = ctx.context.adapter;
+
+			return {
+				status: "Stripe plugin was mounted and is running fine.",
+				hasDatabase: !!db,
+				urls,
+			};
+		},
+	);
+}
+
 export const stripe = ({
-	webhookURL = "http://localhost:3000/api/mizu/webhooks/stripe",
+	// TODO improve this
+	baseUrl = "http://localhost:3000",
+	webhookURL = "http://localhost:3000/api/mizu/webhook/stripe",
 }: {
+	baseUrl?: string;
 	webhookURL?: string;
 } = {}) => {
 	return definePlugin({
@@ -395,24 +477,26 @@ export const stripe = ({
 		schema: schema,
 		methods(db) {
 			async function startCheckout(args: any) {
-				// look up the product first, so a bad plan doesn't cancel the old one
 				const product = await db.findOne({
-					model: "stripeProducts",
+					model: "stripe_products",
 					where: { mizuInternalId: args.plan.internalId },
 				});
-				if (!product)
+
+				if (!product) {
 					throw new Error(
 						"Checkout error product not found.",
 					);
+				}
 
-				if (args.previousSub)
+				if (args?.previousSub?.reference?.length) {
 					await cancelByReference(
 						db,
 						args.previousSub.reference,
 					);
+				}
 
 				const session = await db.create({
-					model: "stripeSessions",
+					model: "stripe_sessions",
 					data: {
 						reference: args.sub.reference,
 						status: "pending",
@@ -422,7 +506,7 @@ export const stripe = ({
 					},
 				});
 				return {
-					checkout_url: `/checkout/${session.internalId}`,
+					checkout_url: `${baseUrl}/checkout/${session.internalId}`,
 				};
 			}
 
@@ -435,23 +519,27 @@ export const stripe = ({
 						const data = {
 							id: plan.id,
 							amount: plan.amount ?? 0,
-							interval: plan.interval ?? "", // "" = no recurring billing
+							interval: plan.interval ?? "",
+							name: plan.name ?? "",
 						};
-						// fail at boot, not in the middle of a checkout
-						if (data.interval) toUnit(data.interval); // throws if unsupported
+
+						// throws if unsupported
+						if (data.interval) {
+							toUnit(data.interval);
+						}
 
 						const where = {
 							mizuInternalId: plan.internalId,
 						};
 						const existing = await db.findOne({
-							model: "stripeProducts",
+							model: "stripe_products",
 							where,
 						});
 
 						if (!existing) {
 							try {
 								await db.create({
-									model: "stripeProducts",
+									model: "stripe_products",
 									data: {
 										...data,
 										...where,
@@ -461,7 +549,7 @@ export const stripe = ({
 								// another instance may have created it first
 								if (
 									!(await db.findOne({
-										model: "stripeProducts",
+										model: "stripe_products",
 										where,
 									}))
 								) {
@@ -474,7 +562,7 @@ export const stripe = ({
 							existing.interval !== data.interval
 						) {
 							await db.update({
-								model: "stripeProducts",
+								model: "stripe_products",
 								where,
 								update: data,
 							});
@@ -521,6 +609,8 @@ export const stripe = ({
 			createCheckout: createCheckout(webhookURL),
 			cancelCheckout: cancelCheckout(webhookURL),
 			poll: poll(webhookURL),
+			getCheckout: getCheckout(),
+			stripeHealth: stripeHealth({ baseUrl, webhookURL }),
 		},
 	});
 };

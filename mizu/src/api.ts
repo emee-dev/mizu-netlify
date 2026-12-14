@@ -10,9 +10,10 @@ import {
 	SubscribeResult,
 	UpsertCustomerInbound,
 	UpsertCustomerParams,
+	UpsertCustomerResult,
 } from "./api-schema";
 import { createMizuEndpoint } from "./lib/endpoint";
-import { InitCheckOutResult, isFree } from "./lib/utils";
+import { InitCheckOutResult, isFree, isFreeRemote } from "./lib/utils";
 import {
 	fromAnyFeatureToEntitlements,
 	MizuPlan,
@@ -32,7 +33,7 @@ export const subscribe = createMizuEndpoint(
 		const { customerId, planId, provider } = ctx.body;
 
 		const customer = await db.findOne({
-			model: "customers",
+			model: "mizu_customers",
 			where: { internalId: customerId },
 		});
 
@@ -40,8 +41,8 @@ export const subscribe = createMizuEndpoint(
 			throw new Error("Internal error customer not found.");
 		}
 
-		const [newPlan] = await db.findMany({
-			model: "plans",
+		const plans = await db.findMany({
+			model: "mizu_plans",
 			where: {
 				id: planId,
 			},
@@ -52,26 +53,32 @@ export const subscribe = createMizuEndpoint(
 			},
 		});
 
+		const newPlan: MizuPlan | undefined = plans?.[0];
+
 		if (!newPlan) {
 			throw new Error("Internal error plan not found.");
 		}
 
 		const currentSub = await db.findOne({
-			model: "subscriptions",
+			model: "mizu_subscriptions",
 			where: {
 				customerId: customer.internalId,
 				status: "active",
 			},
 		});
 
-		const currentPlan = await db.findOne({
-			model: "plans",
-			where: {
-				internalId: currentSub?.planInternalId,
-			},
-		});
+		let currentPlan = null;
 
-		const direction = classify(currentPlan ?? null, newPlan);
+		if (currentSub?.planInternalId) {
+			currentPlan = await db.findOne({
+				model: "mizu_plans",
+				where: {
+					internalId: currentSub.planInternalId,
+				},
+			});
+		}
+
+		const direction = classify(currentPlan, newPlan);
 
 		if (!direction) {
 			throw new Error(
@@ -91,7 +98,7 @@ export const subscribe = createMizuEndpoint(
 			reference,
 		} satisfies NewSubscription;
 
-		const isFreePlan = isFree(newPlan);
+		const isFreePlan = isFreeRemote(newPlan);
 
 		if (isFreePlan) {
 			data.status = "active";
@@ -99,10 +106,37 @@ export const subscribe = createMizuEndpoint(
 			data.periodEnd = "";
 		}
 
-		const sub = await db.create({ model: "subscriptions", data });
+		const sub = await db.create({ model: "mizu_subscriptions", data });
 
 		const methods = plugins[provider];
 		let result: InitCheckOutResult | null = null;
+
+		if (
+			isFreePlan &&
+			(direction === "new" || direction === "downgrade")
+		) {
+			// Remove previous entitlements
+			await db.delete({
+				model: "mizu_entitlements",
+				where: {
+					customerId: customer.internalId,
+				},
+			});
+
+			await db.create({
+				model: "mizu_entitlements",
+				data: {
+					customerId: customer.internalId,
+					planId: newPlan.id,
+					planInternalId: newPlan.internalId,
+					features: fromAnyFeatureToEntitlements(
+						newPlan.includes,
+					),
+				},
+			});
+		}
+
+		console.log("New sub: ", sub);
 
 		if (direction === "new") {
 			if (isFreePlan) {
@@ -123,15 +157,17 @@ export const subscribe = createMizuEndpoint(
 				});
 			}
 		} else if (direction === "upgrade") {
-			await db.update({
-				model: "subscriptions",
-				where: {
-					internalId: currentSub?.internalId,
-				},
-				update: {
-					status: "cancelled",
-				},
-			});
+			if (currentSub?.internalId) {
+				await db.update({
+					model: "mizu_subscriptions",
+					where: {
+						internalId: currentSub?.internalId,
+					},
+					update: {
+						status: "cancelled",
+					},
+				});
+			}
 
 			result = await methods?.onUpGrade?.({
 				customer,
@@ -141,15 +177,17 @@ export const subscribe = createMizuEndpoint(
 				previousSub: currentSub as MizuSubscription,
 			});
 		} else if (direction === "downgrade") {
-			await db.update({
-				model: "subscriptions",
-				where: {
-					internalId: currentSub?.internalId,
-				},
-				update: {
-					status: "cancelled",
-				},
-			});
+			if (currentSub?.internalId) {
+				await db.update({
+					model: "mizu_subscriptions",
+					where: {
+						internalId: currentSub?.internalId,
+					},
+					update: {
+						status: "cancelled",
+					},
+				});
+			}
 
 			if (isFreePlan) {
 				await methods?.onFree?.({
@@ -186,7 +224,7 @@ export const check = createMizuEndpoint(
 		const { customerId, featureId } = ctx.body;
 
 		const entitlement = await db.findOne({
-			model: "entitlements",
+			model: "mizu_entitlements",
 			where: {
 				customerId: customerId,
 			},
@@ -249,7 +287,7 @@ export const report = createMizuEndpoint(
 		const { amount, customerId, featureId } = ctx.body;
 
 		const entitlement = await db.findOne({
-			model: "entitlements",
+			model: "mizu_entitlements",
 			where: {
 				customerId: customerId,
 			},
@@ -275,7 +313,7 @@ export const report = createMizuEndpoint(
 		});
 
 		const r = await db.update({
-			model: "entitlements",
+			model: "mizu_entitlements",
 			update: {
 				features: editFeature,
 			},
@@ -317,28 +355,62 @@ export const report = createMizuEndpoint(
 
 export const getCustomer = createMizuEndpoint(
 	"/get-customer",
-	{ method: "GET", input: GetCustomerInbound },
+	{ method: "POST", input: GetCustomerInbound },
 	async (ctx): Promise<GetCustomerResult> => {
 		const db = ctx.context.adapter;
 		const { customerId } = ctx.body;
 
+		if (!customerId.length) {
+			return {
+				customer: null,
+				subscription: null,
+				plan: null,
+			};
+		}
+
 		const customer = await db.findOne({
-			model: "customers",
+			model: "mizu_customers",
 			where: {
 				internalId: customerId,
 			},
 		});
 
-		return {
-			customer: customer ?? null,
+		let activeSub = null;
+
+		if (customer?.internalId) {
+			activeSub = await db.findOne({
+				model: "mizu_subscriptions",
+				where: {
+					customerId: customer?.internalId,
+					status: "active",
+				},
+			});
+		}
+
+		let activePlan = null;
+		if (activeSub?.planInternalId) {
+			activePlan = await db.findOne({
+				model: "mizu_plans",
+				where: {
+					internalId: activeSub?.planInternalId,
+				},
+			});
+		}
+
+		const result = {
+			customer,
+			subscription: activeSub,
+			plan: activePlan,
 		};
+
+		return result;
 	},
 );
 
 export const upsertCustomer = createMizuEndpoint(
 	"/upsert-customer",
 	{ method: "POST", input: UpsertCustomerInbound },
-	async (ctx) => {
+	async (ctx): Promise<UpsertCustomerResult> => {
 		const db = ctx.context.adapter;
 		const body = ctx.body as UpsertCustomerParams;
 
@@ -350,16 +422,16 @@ export const upsertCustomer = createMizuEndpoint(
 			});
 		}
 
-		if (body?.customerId?.length) {
+		if (body?.externalId?.length) {
 			filters.push({
-				internalId: body.customerId,
+				externalId: body.externalId,
 			});
 		}
 
 		const existingCustomer = await db.findOne({
-			model: "customers",
+			model: "mizu_customers",
 			where: {
-				OR: filters,
+				AND: filters,
 			},
 		});
 
@@ -369,22 +441,24 @@ export const upsertCustomer = createMizuEndpoint(
 
 		const data = {} as NewCustomer;
 
-		if (body.email) {
-			data.email = body.email;
-		}
-
-		if (body.name) {
+		if (body?.name?.length) {
 			data.name = body.name;
 		}
 
+		if (body?.email?.length) {
+			data.email = body.email;
+		}
+
+		if (body?.externalId?.length) {
+			data.externalId = body.externalId;
+		}
+
 		const newCustomer = await db.create({
-			model: "customers",
+			model: "mizu_customers",
 			data,
 		});
 
-		if (!newCustomer) return null;
-
-		return newCustomer;
+		return newCustomer ?? null;
 	},
 );
 
@@ -397,7 +471,6 @@ export const webhook = createMizuEndpoint(
 		const plugins = ctx.context.plugins;
 
 		const methods = plugins[pluginId];
-
 		const result = await methods?.onWebhook?.(ctx.body);
 
 		if (!result) {
@@ -410,10 +483,10 @@ export const webhook = createMizuEndpoint(
 		const customerId = result.data?.customerId;
 		const reference = result.data?.reference;
 
-		if (!customerId || !reference) return;
+		if (!customerId?.length || !reference?.length) return;
 
 		const existing = await db.findOne({
-			model: "subscriptions",
+			model: "mizu_subscriptions",
 			where: {
 				reference,
 				customerId,
@@ -426,8 +499,8 @@ export const webhook = createMizuEndpoint(
 		}
 
 		const plan = await db.findOne({
-			model: "plans",
-			where: { internalId: existing?.planInternalId },
+			model: "mizu_plans",
+			where: { internalId: existing.planInternalId },
 		});
 
 		if (!plan) {
@@ -436,7 +509,7 @@ export const webhook = createMizuEndpoint(
 
 		if (result.handle === "setActiveOnInitialCheckOut") {
 			const activeSub = await db.update({
-				model: "subscriptions",
+				model: "mizu_subscriptions",
 				where: { internalId: existing.internalId },
 				update: {
 					status: "active",
@@ -453,43 +526,64 @@ export const webhook = createMizuEndpoint(
 				);
 			}
 
-			let entitlements = await db.findOne({
-				model: "entitlements",
+			// Remove previous entitlements
+			await db.delete({
+				model: "mizu_entitlements",
 				where: {
-					planId: plan.id,
-					planInternalId: plan.internalId,
+					customerId,
 				},
 			});
 
-			if (!entitlements) {
-				// Create entitlements
-				entitlements = await db.create({
-					model: "entitlements",
-					data: {
-						customerId,
-						planId: plan.id,
-						planInternalId: plan.internalId,
-						features: fromAnyFeatureToEntitlements(
-							plan.includes,
-						),
-					},
-				});
-			} else {
-				entitlements = await db.update({
-					model: "entitlements",
-					where: {
-						internalId: entitlements.internalId,
-					},
-					update: {
-						features: fromAnyFeatureToEntitlements(
-							plan.includes,
-						),
-					},
-				});
-			}
+			// Create entitlements
+			await db.create({
+				model: "mizu_entitlements",
+				data: {
+					customerId,
+					planId: plan.id,
+					planInternalId: plan.internalId,
+					features: fromAnyFeatureToEntitlements(
+						plan.includes,
+					),
+				},
+			});
+
+			// let entitlements = await db.findOne({
+			// 	model: "mizu_entitlements",
+			// 	where: {
+			// 		planId: plan.id,
+			// 		planInternalId: plan.internalId,
+			// 	},
+			// });
+
+			// if (!entitlements) {
+			// 	// Create entitlements
+			// 	entitlements = await db.create({
+			// 		model: "mizu_entitlements",
+			// 		data: {
+			// 			customerId,
+			// 			planId: plan.id,
+			// 			planInternalId: plan.internalId,
+			// 			features: fromAnyFeatureToEntitlements(
+			// 				plan.includes,
+			// 			),
+			// 		},
+			// 	});
+			// } else {
+			// 	entitlements = await db.update({
+			// 		model: "mizu_entitlements",
+			// 		where: {
+			// 			internalId: entitlements.internalId,
+			// 		},
+			// 		update: {
+			// 			features: fromAnyFeatureToEntitlements(
+			// 				plan.includes,
+			// 			),
+			// 		},
+			// 	});
+			// }
 		} else if (result.handle === "setCancelledOnInitialCheckOut") {
 			await db.update({
-				model: "subscriptions",
+				model: "mizu_subscriptions",
 				where: { internalId: existing.internalId },
 				update: {
 					status: "cancelled",
@@ -498,24 +592,26 @@ export const webhook = createMizuEndpoint(
 			});
 		} else if (result.handle === "acknowledgeRecurringCharge") {
 			const entitlements = await db.findOne({
-				model: "entitlements",
+				model: "mizu_entitlements",
 				where: {
 					planId: plan.id,
 					planInternalId: plan.internalId,
 				},
 			});
 
-			await db.update({
-				model: "entitlements",
-				where: {
-					internalId: entitlements?.internalId,
-				},
-				update: {
-					features: fromAnyFeatureToEntitlements(
-						plan.includes,
-					),
-				},
-			});
+			if (entitlements?.internalId) {
+				await db.update({
+					model: "mizu_entitlements",
+					where: {
+						internalId: entitlements?.internalId,
+					},
+					update: {
+						features: fromAnyFeatureToEntitlements(
+							plan.includes,
+						),
+					},
+				});
+			}
 		}
 
 		return Response.json({ msg: "Ok" });

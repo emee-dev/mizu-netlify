@@ -13,14 +13,14 @@ import {
 } from "./api-schema";
 import { Adapter } from "./drizzle/adapter";
 import { Api, GenericEndpoint, router } from "./lib/endpoint";
+import { MizuPlugin, MizuPluginMethods, PluginId } from "./lib/utils";
 import {
 	FeatureIds,
-	MizuPlugin,
-	MizuPluginMethods,
+	InferBoolean,
+	InferMetered,
 	Plan,
 	PlanId,
-	PluginId,
-} from "./lib/utils";
+} from "./lib/plans";
 
 type Fallback<T, Default extends string = string> = [T] extends [never]
 	? Default
@@ -60,6 +60,8 @@ export function createMizu<
 
 	const seen = new Set<string>();
 
+	let baseAdapter = opts.database;
+
 	for (const plugin of opts.plugins ?? []) {
 		if (seen.has(plugin.id)) {
 			throw new Error(`Duplicate plugin id: ${plugin.id}`);
@@ -77,7 +79,14 @@ export function createMizu<
 			flat[`${plugin.id}.${name}`] = endpoint;
 		}
 
-		const methods = plugin.init(opts.database);
+		const pluginSchema = plugin.schema;
+
+		if (pluginSchema) {
+			baseAdapter = baseAdapter.merge(pluginSchema);
+		}
+
+		// const methods = plugin.init(opts.database);
+		const methods = plugin.init(baseAdapter);
 
 		if (!methods) continue;
 
@@ -85,7 +94,8 @@ export function createMizu<
 	}
 
 	const context = {
-		adapter: opts?.database,
+		// adapter: opts?.database,
+		adapter: baseAdapter,
 		plugins: pluginRegistry,
 	};
 
@@ -143,6 +153,12 @@ export function createMizu<
 	return {
 		...staticRoutes,
 		api: nested,
+		$infer: {
+			boolean: "" as InferBoolean<TOptions["plans"]>,
+			metered: "" as InferMetered<TOptions["plans"]>,
+			planIDs: "" as PlanId<TOptions["plans"]>,
+			featureIDs: "" as FeatureIds<TOptions["plans"]>,
+		},
 		_: {
 			database: opts?.database ?? null,
 			plugins: opts?.plugins ?? [],

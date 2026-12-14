@@ -47,7 +47,7 @@ export type MizuClient<P extends MizuClientPlugin[]> = {
 		Omit<Inferred<X>, keyof Actions<X>>;
 };
 
-type ServerOnly = "api" | "_" | "handler";
+type ServerOnly = "api" | "_" | "handler" | "$infer";
 
 type InferStaticRoutes<T> = {
 	[K in keyof T as K extends ServerOnly ? never : K]: T[K] extends (

@@ -73,6 +73,30 @@ export const GetCustomerOutbound = z.object({
 			email: z.string(),
 		}),
 	),
+	subscription: z.nullable(
+		z.object({
+			internalId: z.string(),
+			planInternalId: z.string(),
+			planId: z.string(),
+			customerId: z.string(),
+			reference: z.string(),
+			status: z.string(),
+			periodStart: z.string(),
+			periodEnd: z.string(),
+		}),
+	),
+	plan: z.nullable(
+		z.object({
+			internalId: z.string(),
+			id: z.string(),
+			name: z.string(),
+			amount: z.nullable(z.number()),
+			interval: z.nullable(z.string()),
+			includes: z.array(z.any()),
+			version: z.number(),
+			hash: z.string(),
+		}),
+	),
 });
 
 export interface GetCustomerParams extends z.infer<typeof GetCustomerInbound> {}
@@ -80,34 +104,31 @@ export interface GetCustomerResult
 	extends z.infer<typeof GetCustomerOutbound> {}
 
 export const UpsertCustomerInbound = z.object({
-	customerId: z.string(),
-	email: z.optional(z.string()),
-	name: z.optional(z.string()),
+	name: z.string().optional(),
+	externalId: z.string().max(60).optional(),
+	email: z.email().max(60),
 });
 
-export const UpsertCustomerOutbound = z.object({
-	customer: z.nullable(
-		z.object({
-			internalId: z.string(),
-			name: z.string(),
-			email: z.string(),
-		}),
-	),
-});
+export const UpsertCustomerOutbound = z.nullable(
+	z.object({
+		internalId: z.string(),
+		name: z.string(),
+		email: z.string(),
+	}),
+);
 
 export interface UpsertCustomerParams
 	extends z.infer<typeof UpsertCustomerInbound> {}
-export interface UpsertCustomerResult
-	extends z.infer<typeof UpsertCustomerOutbound> {}
+export type UpsertCustomerResult = z.infer<typeof UpsertCustomerOutbound>;
 
 export type Kind = "new" | "same" | "upgrade" | "downgrade" | null;
 
 export function classify(previousPlan: MizuPlan | null, plan: MizuPlan): Kind {
 	if (!previousPlan) return "new";
-	if (previousPlan.id === plan.id) return "same";
+	if (previousPlan?.id === plan?.id) return "same";
 
-	const oldAmount = previousPlan.amount ?? 0;
-	const newAmount = plan.amount ?? 0;
+	const oldAmount = previousPlan?.amount ?? 0;
+	const newAmount = plan?.amount ?? 0;
 
 	if (newAmount > oldAmount) return "upgrade";
 	if (newAmount < oldAmount) return "downgrade";

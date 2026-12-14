@@ -8,7 +8,7 @@ const id = {
 } as const;
 
 const baseSchema = {
-	stripeSessions: {
+	stripe_sessions: {
 		fields: {
 			internalId: id,
 			reference: { type: "string", required: true },
@@ -22,7 +22,7 @@ const baseSchema = {
 		},
 	},
 	// One row per session: "what must be sent next, and when"
-	stripeTasks: {
+	stripe_tasks: {
 		fields: {
 			internalId: id,
 			subscriptionId: { type: "string", required: true },
@@ -38,10 +38,11 @@ const baseSchema = {
 			cancelledAt: { type: "date", required: false },
 		},
 	},
-	stripeProducts: {
+	stripe_products: {
 		fields: {
 			internalId: id,
 			id: { type: "string", required: true },
+			name: { type: "string", required: false },
 			interval: { type: "string", required: true },
 			amount: { type: "number", required: true },
 			mizuInternalId: { type: "string", required: true },
