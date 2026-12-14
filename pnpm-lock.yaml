@@ -11,6 +11,9 @@ importers:
       '@electric-sql/pglite':
         specifier: ^0.6.3
         version: 0.6.3
+      '@netlify/database':
+        specifier: ^2.0.4
+        version: 2.0.4(@electric-sql/pglite@0.6.3)(bun-types@1.4.5)
       change-case:
         specifier: ^5.4.4
         version: 5.4.4

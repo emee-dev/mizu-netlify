@@ -11,7 +11,8 @@
     "db-migrate": "pnpm drizzle-kit migrate",
     "mizu-generate": "bun --bunx mizu generate -o ./src/db/generatedSchema.ts",
     "mizu-push": "bun --bunx mizu push",
-    "mizu-preview": "bun --bunx mizu push -p"
+    "mizu-preview": "bun --bunx mizu push -p",
+    "typecheck": "pnpm tsc --noEmit"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
