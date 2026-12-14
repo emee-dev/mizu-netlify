@@ -6,10 +6,10 @@ import { isLocal, DATABASE_URL } from "../lib/utils.ts";
 import { drizzle as netlifyDrizzle } from "drizzle-orm/netlify-db";
 
 function getDrizzle() {
-	if (!isLocal) {
-		console.log("Using Netlify db locally");
-		return netlifyDrizzle({ schema });
-	}
+	// if (!isLocal) {
+	// 	console.log("Using Netlify db locally");
+	// 	return netlifyDrizzle({ schema });
+	// }
 
 	if (!DATABASE_URL?.length) {
 		throw new Error(
