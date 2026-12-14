@@ -21,7 +21,6 @@ export function getDrizzleConfig(): Config {
 
 	return {
 		...config,
-		out: "./drizzle",
 		dbCredentials: {
 			url: DATABASE_URL,
 		},
