@@ -28,4 +28,4 @@ export function getDrizzleConfig(): Config {
 	};
 }
 
-export default defineConfig(getDrizzleConfig()!);
+export default defineConfig(getDrizzleConfig());
