@@ -7,12 +7,14 @@ import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { nitro } from "nitro/vite";
 
-const config = defineConfig(({ mode }) => {
-	const isDev = mode === "development" || mode === "dev";
+const config = defineConfig((_) => {
+	const isDev = (process.env.ON_MY_LOCAL_MACHINE ?? "")?.length >= 1;
 
 	const plugins: PluginOption[] = [
 		devtools(),
-		nitro({ rollupConfig: { external: [/^@sentry\//] } }),
+		...(isDev
+			? [nitro({ rollupConfig: { external: [/^@sentry\//] } })]
+			: []),
 		tailwindcss(),
 		tanstackStart(),
 		viteReact(),
