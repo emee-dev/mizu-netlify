@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "setup": "pnpm db-generate && pnpm db-migrate && bun mizu-push",
-    "build-all": "pnpm --filter mizu build && pnpm build && pnpm mizu-push",
+    "build-all": "pnpm --filter mizu build && pnpm build && pnpm mizu push",
     "dev": "vite dev --port 3000",
     "build": "vite build",
     "preview": "vite preview",
