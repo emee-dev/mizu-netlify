@@ -3,7 +3,8 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema.ts";
 import { isLocal, DATABASE_URL } from "../lib/utils.ts";
-import { drizzle as netlifyDrizzle } from "drizzle-orm/netlify-db";
+// import { drizzle as netlifyDrizzle } from "drizzle-orm/netlify-db";
+import { getConnectionString } from "@netlify/database";
 
 function getDrizzle() {
 	// if (!isLocal) {
@@ -11,14 +12,17 @@ function getDrizzle() {
 	// 	return netlifyDrizzle({ schema });
 	// }
 
-	if (!DATABASE_URL?.length) {
+	const url =
+		DATABASE_URL ?? process.env.NETLIFY_DB_URL ?? getConnectionString();
+
+	console.log("Using local postresql server. DATABASE_URL", url);
+	if (!url?.length) {
 		throw new Error(
 			"Environment variable [DATABASE_URL] is not defined.",
 		);
 	}
 
-	console.log("Using local postresql server.");
-	const client = new Pool({ connectionString: DATABASE_URL });
+	const client = new Pool({ connectionString: url });
 	return drizzle({ client, schema });
 }
 

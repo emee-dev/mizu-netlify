@@ -3,8 +3,7 @@ import { free, pro, ultra } from "./plans";
 export { cn } from "cn";
 
 export const isLocal = (process.env?.ON_MY_LOCAL_MACHINE ?? "")?.length >= 1;
-export const DATABASE_URL =
-	process.env.DATABASE_URL || process.env.NETLIFY_DB_URL;
+export const DATABASE_URL = process.env.DATABASE_URL;
 
 export const urls = {
 	baseUrl: process.env.MOCK_STRIPE_BASEURL,
