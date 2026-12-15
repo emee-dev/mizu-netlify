@@ -1,6 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import z from "zod";
-import { isAuthenticated, login, logOut, register } from "./auth.server";
+import {
+	isAuthenticated,
+	login,
+	logOut,
+	register,
+	resetDB,
+} from "./auth.server";
 
 const SignUpSchema = z.object({
 	name: z.string(),
@@ -27,4 +33,8 @@ export const logOutFn = createServerFn({ method: "POST" }).handler(() =>
 
 export const getAuthFn = createServerFn({ method: "GET" }).handler(() =>
 	isAuthenticated(),
+);
+
+export const resetDBFn = createServerFn({ method: "GET" }).handler(() =>
+	resetDB(),
 );

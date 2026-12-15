@@ -1,4 +1,4 @@
-const STORAGE_KEY = "demo-credentials";
+import { CREDENTAIL_DEMO_KEY } from "./utils";
 
 export type Credentials = {
 	name: string;
@@ -56,7 +56,7 @@ export function generateCredentials(): Credentials {
 
 export function loadCredentials(): Credentials | null {
 	try {
-		const saved = localStorage.getItem(STORAGE_KEY);
+		const saved = localStorage.getItem(CREDENTAIL_DEMO_KEY);
 		return saved ? (JSON.parse(saved) as Credentials) : null;
 	} catch {
 		return null;
@@ -65,7 +65,18 @@ export function loadCredentials(): Credentials | null {
 
 export function saveCredentials(credentials: Credentials) {
 	try {
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(credentials));
+		localStorage.setItem(
+			CREDENTAIL_DEMO_KEY,
+			JSON.stringify(credentials),
+		);
+	} catch {
+		// Storage blocked or full: auth still works, just without prefill
+	}
+}
+
+export function resetCredential() {
+	try {
+		localStorage.removeItem(CREDENTAIL_DEMO_KEY);
 	} catch {
 		// Storage blocked or full: auth still works, just without prefill
 	}

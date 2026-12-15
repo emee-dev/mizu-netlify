@@ -5,6 +5,9 @@ import {
 } from "#/components/ui/tooltip";
 import { useLogOut } from "#/hooks/use-auth";
 import { useBooleanFeature, useCustomer } from "#/hooks/use-billing";
+import { resetDBFn } from "#/lib/auth/auth.functions";
+import { resetCredential } from "#/lib/demo-creds";
+import { queryKeys } from "#/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,11 +18,25 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw } from "lucide-react";
 
 export function AvatarDropdown() {
+	const q = useQueryClient();
 	const { mutate } = useLogOut();
 	const { data } = useCustomer();
+
+	const reset = useMutation({
+		mutationKey: queryKeys.useReset(),
+		mutationFn: () => resetDBFn(),
+		onSuccess() {
+			resetCredential();
+
+			q.invalidateQueries({
+				queryKey: queryKeys.useAuth(),
+			});
+		},
+	});
 
 	const result = useBooleanFeature("moderator", data.customer?.internalId);
 	const isAllowedToReset = result.data.allowed === true;
@@ -56,6 +73,9 @@ export function AvatarDropdown() {
 									variant="destructive"
 									disabled={
 										!isAllowedToReset
+									}
+									onClick={() =>
+										reset.mutate()
 									}
 								>
 									<RotateCcw aria-hidden="true" />
