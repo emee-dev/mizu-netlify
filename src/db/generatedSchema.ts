@@ -1,14 +1,14 @@
 import { integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 export const mizu_customers = pgTable("mizu_customers", {
-  internalId: text("internal_id").notNull().$defaultFn(() => crypto.randomUUID()),
+  internalId: text("internal_id").primaryKey().notNull().$defaultFn(() => crypto.randomUUID()),
   name: text("name").notNull(),
   email: text("email").notNull(),
   externalId: text("external_id"),
 });
 
 export const mizu_plans = pgTable("mizu_plans", {
-  internalId: text("internal_id").notNull().$defaultFn(() => crypto.randomUUID()),
+  internalId: text("internal_id").primaryKey().notNull().$defaultFn(() => crypto.randomUUID()),
   id: text("id").notNull(),
   name: text("name").notNull(),
   amount: integer("amount"),
@@ -19,7 +19,7 @@ export const mizu_plans = pgTable("mizu_plans", {
 });
 
 export const mizu_entitlements = pgTable("mizu_entitlements", {
-  internalId: text("internal_id").notNull().$defaultFn(() => crypto.randomUUID()),
+  internalId: text("internal_id").primaryKey().notNull().$defaultFn(() => crypto.randomUUID()),
   planId: text("plan_id").notNull().unique(),
   planInternalId: text("plan_internal_id").notNull().unique(),
   customerId: text("customer_id").notNull(),
@@ -27,7 +27,7 @@ export const mizu_entitlements = pgTable("mizu_entitlements", {
 });
 
 export const mizu_subscriptions = pgTable("mizu_subscriptions", {
-  internalId: text("internal_id").notNull().$defaultFn(() => crypto.randomUUID()),
+  internalId: text("internal_id").primaryKey().notNull().$defaultFn(() => crypto.randomUUID()),
   planInternalId: text("plan_internal_id").notNull(),
   planId: text("plan_id").notNull(),
   customerId: text("customer_id").notNull(),
@@ -38,7 +38,7 @@ export const mizu_subscriptions = pgTable("mizu_subscriptions", {
 });
 
 export const stripe_sessions = pgTable("stripe_sessions", {
-  internalId: text("internal_id").notNull().$defaultFn(() => crypto.randomUUID()),
+  internalId: text("internal_id").primaryKey().notNull().$defaultFn(() => crypto.randomUUID()),
   reference: text("reference").notNull(),
   customerId: text("customer_id"),
   status: text("status").notNull(),
@@ -50,7 +50,7 @@ export const stripe_sessions = pgTable("stripe_sessions", {
 });
 
 export const stripe_tasks = pgTable("stripe_tasks", {
-  internalId: text("internal_id").notNull().$defaultFn(() => crypto.randomUUID()),
+  internalId: text("internal_id").primaryKey().notNull().$defaultFn(() => crypto.randomUUID()),
   subscriptionId: text("subscription_id").notNull(),
   interval: text("interval").notNull(),
   status: text("status").notNull(),
@@ -65,7 +65,7 @@ export const stripe_tasks = pgTable("stripe_tasks", {
 });
 
 export const stripe_products = pgTable("stripe_products", {
-  internalId: text("internal_id").notNull().$defaultFn(() => crypto.randomUUID()),
+  internalId: text("internal_id").primaryKey().notNull().$defaultFn(() => crypto.randomUUID()),
   id: text("id").notNull(),
   name: text("name"),
   interval: text("interval").notNull(),
