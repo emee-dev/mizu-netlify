@@ -74,8 +74,10 @@ function Layout() {
 					</div>
 
 					<div className="w-fit gap-x-2.5 flex items-center">
-						<RefreshProvider />
-						<AvatarDropdown />
+						<Authenticated>
+							<RefreshProvider />
+							<AvatarDropdown />
+						</Authenticated>
 					</div>
 				</div>
 				<header className="flex h-14x shrink-0 items-center justify-between border-b border-[#e8ece9] px-5 sm:px-7"></header>

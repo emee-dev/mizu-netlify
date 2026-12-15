@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { defineConfig, type PluginOption } from "vite";
 import { devtools } from "@tanstack/devtools-vite";
 import netlify from "@netlify/vite-plugin-tanstack-start";
@@ -27,9 +28,6 @@ const config = defineConfig((_) => {
 	return {
 		resolve: { tsconfigPaths: true },
 		plugins,
-		worker: {
-			format: "es",
-		},
 	};
 });
 

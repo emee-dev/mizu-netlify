@@ -136,8 +136,6 @@ export const subscribe = createMizuEndpoint(
 			});
 		}
 
-		console.log("New sub: ", sub);
-
 		if (direction === "new") {
 			if (isFreePlan) {
 				await methods?.onFree?.({

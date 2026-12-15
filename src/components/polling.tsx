@@ -35,7 +35,7 @@ export function RefreshProvider() {
 					{isPolling ? "Syncing…" : "Sync"}
 				</Button>
 			</TooltipTrigger>
-			<TooltipContent>
+			<TooltipContent side="left">
 				<p>Refresh billing provider state</p>
 			</TooltipContent>
 		</Tooltip>

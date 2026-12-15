@@ -2,7 +2,15 @@ import "@tanstack/react-start/server-only";
 import { compare, hash } from "bcryptjs";
 import { eq } from "drizzle-orm";
 import db from "@/db";
-import { users } from "@/db/schema";
+import {
+	users,
+	mizu_customers,
+	mizu_entitlements,
+	mizu_subscriptions,
+	sessions,
+	stripe_sessions,
+	stripe_tasks,
+} from "@/db/schema";
 import { mizu } from "../mizu";
 import { createSession, deleteSession, getSession } from "./session.server";
 import type {
@@ -133,5 +141,19 @@ export async function isAuthenticated(): Promise<AuthenticationState> {
 	} catch (error) {
 		console.error("Session lookup failed:", error);
 		return { isAuthenticated: false, user: null };
+	}
+}
+
+export async function resetDB() {
+	try {
+		await db.delete(mizu_customers);
+		await db.delete(mizu_entitlements);
+		await db.delete(mizu_subscriptions);
+		await db.delete(sessions);
+		await db.delete(stripe_sessions);
+		await db.delete(stripe_tasks);
+		await db.delete(users);
+	} catch (error) {
+		console.log(error);
 	}
 }
