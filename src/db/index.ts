@@ -6,19 +6,21 @@ import { isLocal, DATABASE_URL } from "../lib/utils.ts";
 import { drizzle as netlifyDrizzle } from "drizzle-orm/netlify-db";
 
 function getDrizzle() {
+	const url = DATABASE_URL ?? process.env.NETLIFY_DB_URL;
+
 	if (!isLocal) {
-		console.log("Using Netlify db locally");
+		console.log("Using Netlify db prod");
 		return netlifyDrizzle({ schema });
 	}
 
-	if (!DATABASE_URL?.length) {
+	console.log("Using local postresql server.");
+	if (!url?.length) {
 		throw new Error(
 			"Environment variable [DATABASE_URL] is not defined.",
 		);
 	}
 
-	console.log("Using local postresql server.");
-	const client = new Pool({ connectionString: DATABASE_URL });
+	const client = new Pool({ connectionString: url });
 	return drizzle({ client, schema });
 }
 
