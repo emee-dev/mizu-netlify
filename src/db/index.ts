@@ -3,19 +3,17 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema.ts";
 import { isLocal, DATABASE_URL } from "../lib/utils.ts";
-// import { drizzle as netlifyDrizzle } from "drizzle-orm/netlify-db";
-import { getConnectionString } from "@netlify/database";
+import { drizzle as netlifyDrizzle } from "drizzle-orm/netlify-db";
 
 function getDrizzle() {
-	// if (!isLocal) {
-	// 	console.log("Using Netlify db locally");
-	// 	return netlifyDrizzle({ schema });
-	// }
+	const url = DATABASE_URL ?? process.env.NETLIFY_DB_URL;
 
-	const url =
-		DATABASE_URL ?? process.env.NETLIFY_DB_URL ?? getConnectionString();
+	if (!isLocal) {
+		console.log("Using Netlify db prod");
+		return netlifyDrizzle({ schema });
+	}
 
-	console.log("Using local postresql server. DATABASE_URL", url);
+	console.log("Using local postresql server.");
 	if (!url?.length) {
 		throw new Error(
 			"Environment variable [DATABASE_URL] is not defined.",
